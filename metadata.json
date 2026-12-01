@@ -1,0 +1,6 @@
+{
+  "name": "BANUAGO",
+  "description": "Solusi Perjalanan dan Pengantaran Anda di Kabupaten Tanah Bumbu, Kalimantan Selatan.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

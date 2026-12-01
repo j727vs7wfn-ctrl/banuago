@@ -1,0 +1,378 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Daftar administrator berwenang pada sistem BANUAGO.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Profil dasar identitas peran pengguna (tanpa PII sensitif).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["customer", "driver", "admin"] },
+        "authChannel": { "type": "string", "enum": ["whatsapp", "instagram", "tiktok", "google"] },
+        "socialHandle": { "type": "string", "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "authChannel", "isActive", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Data pribadi pelanggan (terisolasi hanya untuk pemilik dan admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "preferredChannel": { "type": "string", "enum": ["whatsapp", "instagram", "tiktok", "google"] },
+        "whatsappNumber": { "type": "string", "maxLength": 25 },
+        "instagramHandle": { "type": "string", "maxLength": 80 },
+        "tiktokHandle": { "type": "string", "maxLength": 80 },
+        "defaultAddress": { "type": "string", "maxLength": 300 },
+        "district": { "type": "string", "maxLength": 80 },
+        "totalOrders": { "type": "integer" },
+        "isBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "preferredChannel", "totalOrders", "isBlocked", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Profil operasional driver BANUAGO.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "vehicleType": { "type": "string", "enum": ["motor", "mobil"] },
+        "vehicleBrand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "plateNumber": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "isOnline": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "isSuspended": { "type": "boolean" },
+        "currentDistrict": { "type": "string", "maxLength": 80 },
+        "totalTrips": { "type": "integer" },
+        "totalEarnings": { "type": "number" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "vehicleType", "vehicleBrand", "plateNumber", "isOnline", "isVerified", "isSuspended", "totalTrips", "totalEarnings", "createdAt", "updatedAt"]
+    },
+    "DriverPrivateInfo": {
+      "title": "DriverPrivateInfo",
+      "description": "Data kontak pribadi driver.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "whatsappNumber": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "homeAddress": { "type": "string", "maxLength": 300 },
+        "identityNote": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "whatsappNumber", "updatedAt"]
+    },
+    "DriverLocation": {
+      "title": "DriverLocation",
+      "description": "Lokasi langsung driver aktif.",
+      "type": "object",
+      "properties": {
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "district": { "type": "string", "maxLength": 80 },
+        "isOnline": { "type": "boolean" },
+        "activeOrderId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverUid", "lat", "lng", "isOnline", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Katalog layanan BANUAGO yang dapat dikelola admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["transport", "food", "jastip", "custom"] },
+        "pricingModel": { "type": "string", "enum": ["distance", "distance_wait", "weight", "flat_plus_distance"] },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "fieldsConfig": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "pricingModel", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PricingRule": {
+      "title": "PricingRule",
+      "description": "Aturan tarif layanan yang dapat diatur admin tanpa ubah kode.",
+      "type": "object",
+      "properties": {
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "baseFare": { "type": "number" },
+        "baseDistanceKm": { "type": "number" },
+        "perKmRate": { "type": "number" },
+        "freeWaitMinutes": { "type": "integer" },
+        "waitFeePerBlock": { "type": "number" },
+        "waitBlockMinutes": { "type": "integer" },
+        "perKgRate": { "type": "number" },
+        "weightRoundingMode": { "type": "string", "enum": ["ceil", "half_kg", "exact"] },
+        "minFare": { "type": "number" },
+        "driverCommissionPct": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceId", "baseFare", "baseDistanceKm", "perKmRate", "freeWaitMinutes", "waitFeePerBlock", "waitBlockMinutes", "perKgRate", "weightRoundingMode", "minFare", "driverCommissionPct", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pesanan layanan BANUAGO dengan siklus status real-time.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceCode": { "type": "string", "maxLength": 32 },
+        "serviceName": { "type": "string", "maxLength": 80 },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "pickupLabel": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "destinationLabel": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "baseFare": { "type": "number" },
+        "distanceFare": { "type": "number" },
+        "waitMinutes": { "type": "integer" },
+        "waitFee": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "weightFee": { "type": "number" },
+        "totalFare": { "type": "number" },
+        "driverShare": { "type": "number" },
+        "warungName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "foodAlertStatus": { "type": "string", "enum": ["none", "waiting_customer", "resolved"] },
+        "foodAlertMessage": { "type": "string", "maxLength": 300 },
+        "foodAlertChoice": { "type": "string", "maxLength": 300 },
+        "status": {
+          "type": "string",
+          "enum": ["menunggu_driver", "diterima_driver", "menuju_lokasi", "tiba_di_lokasi", "sedang_dikerjakan", "selesai", "dibatalkan"]
+        },
+        "paymentMethod": { "type": "string", "enum": ["tunai", "digital_pending"] },
+        "paymentStatus": { "type": "string", "enum": ["belum_dibayar", "sudah_dibayar"] },
+        "adminVerifiedPayment": { "type": "boolean" },
+        "driverUid": { "type": "string", "maxLength": 128 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverVehicle": { "type": "string", "maxLength": 80 },
+        "driverPlate": { "type": "string", "maxLength": 20 },
+        "customerApprovedFare": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "serviceId", "serviceCode", "serviceName", "customerUid", "customerName", "pickupLabel", "pickupLat", "pickupLng", "destinationLabel", "destinationLat", "destinationLng", "distanceKm", "totalFare", "status", "paymentMethod", "paymentStatus", "adminVerifiedPayment", "customerApprovedFare", "createdAt", "updatedAt"]
+    },
+    "OrderPrivateContact": {
+      "title": "OrderPrivateContact",
+      "description": "Kontak WhatsApp dan alamat lengkap pesanan yang hanya dapat diakses pelanggan pemilik, driver yang menangani, dan admin.",
+      "type": "object",
+      "properties": {
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverUid": { "type": "string", "maxLength": 128 },
+        "customerWhatsapp": { "type": "string", "maxLength": 25 },
+        "customerSocialHandle": { "type": "string", "maxLength": 80 },
+        "customerPreferredChannel": { "type": "string", "enum": ["whatsapp", "instagram", "tiktok", "google"] },
+        "pickupFullAddress": { "type": "string", "maxLength": 350 },
+        "destinationFullAddress": { "type": "string", "maxLength": 350 },
+        "driverWhatsapp": { "type": "string", "maxLength": 25 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerUid", "pickupFullAddress", "destinationFullAddress", "updatedAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Rincian item makanan (FOOD) atau barang titipan (JASTIP).",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "quantity": { "type": "integer" },
+        "weightKg": { "type": "number" },
+        "unitNote": { "type": "string", "maxLength": 200 },
+        "isAvailable": { "type": "boolean" },
+        "replacementNote": { "type": "string", "maxLength": 200 },
+        "photoName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "itemName", "quantity", "isAvailable", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Catatan transaksi pembayaran pesanan BANUAGO.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverUid": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "driverEarning": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["tunai", "digital_pending"] },
+        "paymentStatus": { "type": "string", "enum": ["belum_dibayar", "sudah_dibayar"] },
+        "verifiedByAdmin": { "type": "boolean" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "orderNumber", "customerUid", "serviceName", "amount", "paymentMethod", "paymentStatus", "verifiedByAdmin", "createdAt", "updatedAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Struk digital otomatis untuk pesanan yang selesai.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "serviceName": { "type": "string", "maxLength": 80 },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "distanceKm": { "type": "number" },
+        "pickupLabel": { "type": "string", "maxLength": 200 },
+        "destinationLabel": { "type": "string", "maxLength": 200 },
+        "baseFare": { "type": "number" },
+        "distanceFare": { "type": "number" },
+        "waitFee": { "type": "number" },
+        "weightFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["tunai", "digital_pending"] },
+        "paymentStatus": { "type": "string", "enum": ["belum_dibayar", "sudah_dibayar"] },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "orderId", "orderNumber", "serviceName", "customerUid", "driverUid", "totalAmount", "paymentMethod", "paymentStatus", "issuedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notifikasi dalam website dan antrean status WhatsApp Business API.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetRole": { "type": "string", "enum": ["customer", "driver", "admin"] },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "channel": { "type": "string", "enum": ["in_app", "whatsapp_queued", "whatsapp_sent"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "targetRole", "title", "message", "channel", "isRead", "createdAt"]
+    },
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Pengaturan website, wilayah operasional Tanah Bumbu, dan status integrasi.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "appName": { "type": "string", "maxLength": 80 },
+        "slogan": { "type": "string", "maxLength": 160 },
+        "supportWhatsapp": { "type": "string", "maxLength": 25 },
+        "operatingHours": { "type": "string", "maxLength": 80 },
+        "announcement": { "type": "string", "maxLength": 300 },
+        "digitalPaymentEnabled": { "type": "boolean" },
+        "regency": { "type": "string", "maxLength": 80 },
+        "province": { "type": "string", "maxLength": 80 },
+        "enforceBounds": { "type": "boolean" },
+        "maxDistanceKm": { "type": "number" },
+        "districts": { "type": "array" },
+        "mapsProvider": { "type": "string", "maxLength": 40 },
+        "whatsappConfigured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Daftar admin yang berwenang."
+    },
+    "/profiles/{profileId}": {
+      "schema": { "$ref": "Profile" },
+      "description": "Profil peran publik/non-PII milik setiap pengguna."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "Customer" },
+      "description": "Data pribadi pelanggan dengan akses terisolasi."
+    },
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "Driver" },
+      "description": "Profil operasional dan kendaraan driver."
+    },
+    "/drivers/{driverId}/private/{docId}": {
+      "schema": { "$ref": "DriverPrivateInfo" },
+      "description": "Kontak pribadi driver."
+    },
+    "/driver_locations/{driverId}": {
+      "schema": { "$ref": "DriverLocation" },
+      "description": "Lokasi langsung driver aktif."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "ServiceItem" },
+      "description": "Daftar layanan BANUAGO (BIKE, FOOD, JASTIP, dan layanan tambahan)."
+    },
+    "/pricing_rules/{ruleId}": {
+      "schema": { "$ref": "PricingRule" },
+      "description": "Konfigurasi tarif dinamis untuk setiap layanan."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Pesanan layanan BANUAGO."
+    },
+    "/orders/{orderId}/private/{docId}": {
+      "schema": { "$ref": "OrderPrivateContact" },
+      "description": "Kontak dan alamat lengkap pesanan yang dilindungi privasinya."
+    },
+    "/orders/{orderId}/order_items/{itemId}": {
+      "schema": { "$ref": "OrderItem" },
+      "description": "Daftar item pesanan FOOD dan JASTIP."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "Riwayat transaksi keuangan."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "Receipt" },
+      "description": "Struk digital pesanan selesai."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Notifikasi real-time pengguna."
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "AdminSetting" },
+      "description": "Pengaturan website dan wilayah operasional Kabupaten Tanah Bumbu."
+    }
+  }
+}

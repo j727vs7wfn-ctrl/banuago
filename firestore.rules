@@ -1,0 +1,765 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ridhomuhammadhafis@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveDriver() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/drivers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.isVerified == true &&
+        get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.isSuspended == false;
+    }
+
+    // 2. Entity Validators
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'authChannel', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'authChannel', 'socialHandle', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['customer', 'driver', 'admin'] &&
+        data.authChannel in ['whatsapp', 'instagram', 'tiktok', 'google'] &&
+        (!('socialHandle' in data) || (data.socialHandle is string && data.socialHandle.size() <= 80)) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'preferredChannel', 'totalOrders', 'isBlocked', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'preferredChannel', 'whatsappNumber', 'instagramHandle', 'tiktokHandle', 'defaultAddress', 'district', 'totalOrders', 'isBlocked', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.preferredChannel in ['whatsapp', 'instagram', 'tiktok', 'google'] &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 25)) &&
+        (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 80)) &&
+        (!('tiktokHandle' in data) || (data.tiktokHandle is string && data.tiktokHandle.size() <= 80)) &&
+        (!('defaultAddress' in data) || (data.defaultAddress is string && data.defaultAddress.size() <= 300)) &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        data.totalOrders is int && data.totalOrders >= 0 &&
+        data.isBlocked is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDriver(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'vehicleType', 'vehicleBrand', 'plateNumber', 'isOnline', 'isVerified', 'isSuspended', 'totalTrips', 'totalEarnings', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'vehicleType', 'vehicleBrand', 'plateNumber', 'isOnline', 'isVerified', 'isSuspended', 'currentDistrict', 'totalTrips', 'totalEarnings', 'rating', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.vehicleType in ['motor', 'mobil'] &&
+        data.vehicleBrand is string && data.vehicleBrand.size() >= 1 && data.vehicleBrand.size() <= 80 &&
+        data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 20 &&
+        data.isOnline is bool &&
+        data.isVerified is bool &&
+        data.isSuspended is bool &&
+        (!('currentDistrict' in data) || (data.currentDistrict is string && data.currentDistrict.size() <= 80)) &&
+        data.totalTrips is int && data.totalTrips >= 0 &&
+        data.totalEarnings is number && data.totalEarnings >= 0 &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDriverPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'whatsappNumber', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'whatsappNumber', 'homeAddress', 'identityNote', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 25 &&
+        (!('homeAddress' in data) || (data.homeAddress is string && data.homeAddress.size() <= 300)) &&
+        (!('identityNote' in data) || (data.identityNote is string && data.identityNote.size() <= 100)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDriverLocation(data) {
+      return data.keys().hasAll(['driverUid', 'lat', 'lng', 'isOnline', 'updatedAt']) &&
+        data.keys().hasOnly(['driverUid', 'lat', 'lng', 'district', 'isOnline', 'activeOrderId', 'updatedAt']) &&
+        isValidId(data.driverUid) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        data.isOnline is bool &&
+        (!('activeOrderId' in data) || data.activeOrderId == null || (data.activeOrderId is string && data.activeOrderId.size() <= 128)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'category', 'pricingModel', 'isActive', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'tagline', 'description', 'category', 'pricingModel', 'imageUrl', 'isActive', 'sortOrder', 'fieldsConfig', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 160)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        data.category in ['transport', 'food', 'jastip', 'custom'] &&
+        data.pricingModel in ['distance', 'distance_wait', 'weight', 'flat_plus_distance'] &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 300)) &&
+        data.isActive is bool &&
+        data.sortOrder is int &&
+        (!('fieldsConfig' in data) || (data.fieldsConfig is list && data.fieldsConfig.size() <= 10 && (data.fieldsConfig.size() == 0 || data.fieldsConfig[0] is string))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPricingRule(data) {
+      return data.keys().hasAll(['serviceId', 'baseFare', 'baseDistanceKm', 'perKmRate', 'freeWaitMinutes', 'waitFeePerBlock', 'waitBlockMinutes', 'perKgRate', 'weightRoundingMode', 'minFare', 'driverCommissionPct', 'updatedAt']) &&
+        data.keys().hasOnly(['serviceId', 'baseFare', 'baseDistanceKm', 'perKmRate', 'freeWaitMinutes', 'waitFeePerBlock', 'waitBlockMinutes', 'perKgRate', 'weightRoundingMode', 'minFare', 'driverCommissionPct', 'updatedAt']) &&
+        isValidId(data.serviceId) &&
+        data.baseFare is number && data.baseFare >= 0 &&
+        data.baseDistanceKm is number && data.baseDistanceKm >= 0 &&
+        data.perKmRate is number && data.perKmRate >= 0 &&
+        data.freeWaitMinutes is int && data.freeWaitMinutes >= 0 &&
+        data.waitFeePerBlock is number && data.waitFeePerBlock >= 0 &&
+        data.waitBlockMinutes is int && data.waitBlockMinutes >= 1 &&
+        data.perKgRate is number && data.perKgRate >= 0 &&
+        data.weightRoundingMode in ['ceil', 'half_kg', 'exact'] &&
+        data.minFare is number && data.minFare >= 0 &&
+        data.driverCommissionPct is number && data.driverCommissionPct >= 0 && data.driverCommissionPct <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'serviceId', 'serviceCode', 'serviceName',
+          'customerUid', 'customerName', 'pickupLabel', 'pickupLat', 'pickupLng',
+          'destinationLabel', 'destinationLat', 'destinationLng',
+          'distanceKm', 'totalFare', 'status', 'paymentMethod', 'paymentStatus',
+          'adminVerifiedPayment', 'customerApprovedFare', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'serviceId', 'serviceCode', 'serviceName',
+          'customerUid', 'customerName', 'pickupLabel', 'pickupLat', 'pickupLng',
+          'destinationLabel', 'destinationLat', 'destinationLng',
+          'distanceKm', 'durationMinutes', 'baseFare', 'distanceFare',
+          'waitMinutes', 'waitFee', 'weightKg', 'weightFee', 'totalFare', 'driverShare',
+          'warungName', 'notes', 'foodAlertStatus', 'foodAlertMessage', 'foodAlertChoice',
+          'status', 'paymentMethod', 'paymentStatus', 'adminVerifiedPayment',
+          'driverUid', 'driverName', 'driverVehicle', 'driverPlate',
+          'customerApprovedFare', 'createdAt', 'updatedAt', 'acceptedAt', 'completedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        isValidId(data.serviceId) &&
+        data.serviceCode is string && data.serviceCode.size() >= 2 && data.serviceCode.size() <= 32 &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 80 &&
+        isValidId(data.customerUid) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.pickupLabel is string && data.pickupLabel.size() >= 2 && data.pickupLabel.size() <= 200 &&
+        data.pickupLat is number && data.pickupLng is number &&
+        data.destinationLabel is string && data.destinationLabel.size() >= 2 && data.destinationLabel.size() <= 200 &&
+        data.destinationLat is number && data.destinationLng is number &&
+        data.distanceKm is number && data.distanceKm >= 0 &&
+        (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0)) &&
+        (!('baseFare' in data) || (data.baseFare is number && data.baseFare >= 0)) &&
+        (!('distanceFare' in data) || (data.distanceFare is number && data.distanceFare >= 0)) &&
+        (!('waitMinutes' in data) || (data.waitMinutes is int && data.waitMinutes >= 0)) &&
+        (!('waitFee' in data) || (data.waitFee is number && data.waitFee >= 0)) &&
+        (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 0)) &&
+        (!('weightFee' in data) || (data.weightFee is number && data.weightFee >= 0)) &&
+        data.totalFare is number && data.totalFare >= 0 &&
+        (!('driverShare' in data) || (data.driverShare is number && data.driverShare >= 0)) &&
+        (!('warungName' in data) || (data.warungName is string && data.warungName.size() <= 120)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('foodAlertStatus' in data) || data.foodAlertStatus in ['none', 'waiting_customer', 'resolved']) &&
+        (!('foodAlertMessage' in data) || (data.foodAlertMessage is string && data.foodAlertMessage.size() <= 300)) &&
+        (!('foodAlertChoice' in data) || (data.foodAlertChoice is string && data.foodAlertChoice.size() <= 300)) &&
+        data.status in ['menunggu_driver', 'diterima_driver', 'menuju_lokasi', 'tiba_di_lokasi', 'sedang_dikerjakan', 'selesai', 'dibatalkan'] &&
+        data.paymentMethod in ['tunai', 'digital_pending'] &&
+        data.paymentStatus in ['belum_dibayar', 'sudah_dibayar'] &&
+        data.adminVerifiedPayment is bool &&
+        (!('driverUid' in data) || data.driverUid == null || (data.driverUid is string && data.driverUid.size() <= 128)) &&
+        (!('driverName' in data) || data.driverName == null || (data.driverName is string && data.driverName.size() <= 100)) &&
+        (!('driverVehicle' in data) || data.driverVehicle == null || (data.driverVehicle is string && data.driverVehicle.size() <= 80)) &&
+        (!('driverPlate' in data) || data.driverPlate == null || (data.driverPlate is string && data.driverPlate.size() <= 20)) &&
+        data.customerApprovedFare is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
+        (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp);
+    }
+
+    function isValidOrderPrivateContact(data) {
+      return data.keys().hasAll(['customerUid', 'pickupFullAddress', 'destinationFullAddress', 'updatedAt']) &&
+        data.keys().hasOnly(['customerUid', 'driverUid', 'customerWhatsapp', 'customerSocialHandle', 'customerPreferredChannel', 'pickupFullAddress', 'destinationFullAddress', 'driverWhatsapp', 'updatedAt']) &&
+        isValidId(data.customerUid) &&
+        (!('driverUid' in data) || data.driverUid == null || (data.driverUid is string && data.driverUid.size() <= 128)) &&
+        (!('customerWhatsapp' in data) || (data.customerWhatsapp is string && data.customerWhatsapp.size() <= 25)) &&
+        (!('customerSocialHandle' in data) || (data.customerSocialHandle is string && data.customerSocialHandle.size() <= 80)) &&
+        (!('customerPreferredChannel' in data) || data.customerPreferredChannel in ['whatsapp', 'instagram', 'tiktok', 'google']) &&
+        data.pickupFullAddress is string && data.pickupFullAddress.size() <= 350 &&
+        data.destinationFullAddress is string && data.destinationFullAddress.size() <= 350 &&
+        (!('driverWhatsapp' in data) || (data.driverWhatsapp is string && data.driverWhatsapp.size() <= 25)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(data) {
+      return data.keys().hasAll(['orderId', 'itemName', 'quantity', 'isAvailable', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'itemName', 'quantity', 'weightKg', 'unitNote', 'isAvailable', 'replacementNote', 'photoName', 'createdAt']) &&
+        isValidId(data.orderId) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 150 &&
+        data.quantity is int && data.quantity >= 1 &&
+        (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 0)) &&
+        (!('unitNote' in data) || (data.unitNote is string && data.unitNote.size() <= 200)) &&
+        data.isAvailable is bool &&
+        (!('replacementNote' in data) || (data.replacementNote is string && data.replacementNote.size() <= 200)) &&
+        (!('photoName' in data) || (data.photoName is string && data.photoName.size() <= 150)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['orderId', 'orderNumber', 'customerUid', 'serviceName', 'amount', 'paymentMethod', 'paymentStatus', 'verifiedByAdmin', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orderId', 'orderNumber', 'customerUid', 'driverUid', 'serviceName', 'amount', 'driverEarning', 'platformFee', 'paymentMethod', 'paymentStatus', 'verifiedByAdmin', 'verifiedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orderId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        isValidId(data.customerUid) &&
+        (!('driverUid' in data) || data.driverUid == null || (data.driverUid is string && data.driverUid.size() <= 128)) &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 80 &&
+        data.amount is number && data.amount >= 0 &&
+        (!('driverEarning' in data) || (data.driverEarning is number && data.driverEarning >= 0)) &&
+        (!('platformFee' in data) || (data.platformFee is number && data.platformFee >= 0)) &&
+        data.paymentMethod in ['tunai', 'digital_pending'] &&
+        data.paymentStatus in ['belum_dibayar', 'sudah_dibayar'] &&
+        data.verifiedByAdmin is bool &&
+        (!('verifiedAt' in data) || data.verifiedAt == null || data.verifiedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['receiptNumber', 'orderId', 'orderNumber', 'serviceName', 'customerUid', 'driverUid', 'totalAmount', 'paymentMethod', 'paymentStatus', 'issuedAt']) &&
+        data.keys().hasOnly(['receiptNumber', 'orderId', 'orderNumber', 'serviceName', 'customerUid', 'customerName', 'driverUid', 'driverName', 'distanceKm', 'pickupLabel', 'destinationLabel', 'baseFare', 'distanceFare', 'waitFee', 'weightFee', 'totalAmount', 'paymentMethod', 'paymentStatus', 'issuedAt']) &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 4 && data.receiptNumber.size() <= 40 &&
+        isValidId(data.orderId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 80 &&
+        isValidId(data.customerUid) &&
+        (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100)) &&
+        isValidId(data.driverUid) &&
+        (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 100)) &&
+        (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0)) &&
+        (!('pickupLabel' in data) || (data.pickupLabel is string && data.pickupLabel.size() <= 200)) &&
+        (!('destinationLabel' in data) || (data.destinationLabel is string && data.destinationLabel.size() <= 200)) &&
+        (!('baseFare' in data) || (data.baseFare is number && data.baseFare >= 0)) &&
+        (!('distanceFare' in data) || (data.distanceFare is number && data.distanceFare >= 0)) &&
+        (!('waitFee' in data) || (data.waitFee is number && data.waitFee >= 0)) &&
+        (!('weightFee' in data) || (data.weightFee is number && data.weightFee >= 0)) &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        data.paymentMethod in ['tunai', 'digital_pending'] &&
+        data.paymentStatus in ['belum_dibayar', 'sudah_dibayar'] &&
+        data.issuedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'targetRole', 'title', 'message', 'channel', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['recipientUid', 'targetRole', 'orderId', 'orderNumber', 'title', 'message', 'channel', 'isRead', 'createdAt']) &&
+        data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128 &&
+        data.targetRole in ['customer', 'driver', 'admin'] &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.channel in ['in_app', 'whatsapp_queued', 'whatsapp_sent'] &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminSetting(data) {
+      return data.keys().hasAll(['key', 'updatedAt']) &&
+        data.keys().hasOnly(['key', 'appName', 'slogan', 'supportWhatsapp', 'operatingHours', 'announcement', 'digitalPaymentEnabled', 'regency', 'province', 'enforceBounds', 'maxDistanceKm', 'districts', 'mapsProvider', 'whatsappConfigured', 'updatedAt']) &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 64 &&
+        (!('appName' in data) || (data.appName is string && data.appName.size() <= 80)) &&
+        (!('slogan' in data) || (data.slogan is string && data.slogan.size() <= 160)) &&
+        (!('supportWhatsapp' in data) || (data.supportWhatsapp is string && data.supportWhatsapp.size() <= 25)) &&
+        (!('operatingHours' in data) || (data.operatingHours is string && data.operatingHours.size() <= 80)) &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 300)) &&
+        (!('digitalPaymentEnabled' in data) || data.digitalPaymentEnabled is bool) &&
+        (!('regency' in data) || (data.regency is string && data.regency.size() <= 80)) &&
+        (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+        (!('enforceBounds' in data) || data.enforceBounds is bool) &&
+        (!('maxDistanceKm' in data) || (data.maxDistanceKm is number && data.maxDistanceKm >= 1)) &&
+        (!('districts' in data) || (data.districts is list && data.districts.size() <= 20 && (data.districts.size() == 0 || data.districts[0] is map))) &&
+        (!('mapsProvider' in data) || (data.mapsProvider is string && data.mapsProvider.size() <= 40)) &&
+        (!('whatsappConfigured' in data) || data.whatsappConfigured is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    // 3. Collection Rules
+
+    // Admins
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming());
+    }
+
+    // Profiles (Role registry without sensitive PII)
+    match /profiles/{profileId} {
+      allow get: if isValidId(profileId) && (isOwner(profileId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(profileId) &&
+        isVerifiedUser() &&
+        isValidProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        profileId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().role in ['customer', 'driver']);
+      allow update: if isValidId(profileId) &&
+        isVerifiedUser() &&
+        isValidProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(profileId) &&
+            incoming().role in ['customer', 'driver'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'authChannel', 'socialHandle', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(profileId) && isAdmin();
+    }
+
+    // Customers (PII isolated)
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (isOwner(customerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId) &&
+        isOwner(customerId) &&
+        isValidCustomer(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().isBlocked == false &&
+        incoming().totalOrders == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId) &&
+        isVerifiedUser() &&
+        isValidCustomer(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(customerId) &&
+            incoming().isBlocked == existing().isBlocked &&
+            incoming().totalOrders >= existing().totalOrders &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'preferredChannel', 'whatsappNumber', 'instagramHandle', 'tiktokHandle', 'defaultAddress', 'district', 'totalOrders', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    // Drivers (Operational profile)
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && (isOwner(driverId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(driverId) &&
+        isVerifiedUser() &&
+        isValidDriver(incoming()) &&
+        incoming().uid == driverId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            driverId == request.auth.uid &&
+            incoming().isVerified == false &&
+            incoming().isSuspended == false &&
+            incoming().isOnline == false &&
+            incoming().totalTrips == 0 &&
+            incoming().totalEarnings == 0
+          )
+        );
+      allow update: if isValidId(driverId) &&
+        isVerifiedUser() &&
+        isValidDriver(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(driverId) &&
+            existing().isSuspended == false &&
+            incoming().isVerified == existing().isVerified &&
+            incoming().isSuspended == existing().isSuspended &&
+            (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'currentDistrict', 'vehicleBrand', 'plateNumber', 'fullName', 'updatedAt']) &&
+               (incoming().isOnline == false || existing().isVerified == true)) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['totalTrips', 'totalEarnings', 'updatedAt']) &&
+               incoming().totalTrips == existing().totalTrips + 1 &&
+               incoming().totalEarnings >= existing().totalEarnings)
+            )
+          )
+        );
+      allow delete: if isValidId(driverId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(driverId) && isValidId(docId) && (isOwner(driverId) || isAdmin());
+        allow list: if isAdmin();
+        allow create, update: if isValidId(driverId) && isValidId(docId) &&
+          docId == 'details' &&
+          (isOwner(driverId) || isAdmin()) &&
+          isValidDriverPrivateInfo(incoming()) &&
+          incoming().uid == driverId &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(driverId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // Driver Locations
+    match /driver_locations/{driverId} {
+      allow get: if isValidId(driverId) && (
+        isOwner(driverId) ||
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          existing().activeOrderId != null &&
+          get(/databases/$(database)/documents/orders/$(existing().activeOrderId)).data.customerUid == request.auth.uid
+        )
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(driverId) &&
+        isOwner(driverId) &&
+        isValidDriverLocation(incoming()) &&
+        incoming().driverUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    // Services (Public readable catalog, admin writable)
+    match /services/{serviceId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(serviceId) &&
+        isAdmin() &&
+        isValidService(incoming()) &&
+        incoming().id == serviceId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // Pricing Rules (Public readable transparent rules, admin writable)
+    match /pricing_rules/{ruleId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(ruleId) &&
+        isAdmin() &&
+        isValidPricingRule(incoming()) &&
+        incoming().serviceId == ruleId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (
+          existing().customerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          (isActiveDriver() && existing().status == 'menunggu_driver')
+        ))
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.customerUid == request.auth.uid ||
+          resource.data.driverUid == request.auth.uid ||
+          resource.data.status == 'menunggu_driver'
+        )
+      );
+
+      allow create: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        incoming().customerUid == request.auth.uid &&
+        incoming().status == 'menunggu_driver' &&
+        incoming().customerApprovedFare == true &&
+        incoming().paymentStatus == 'belum_dibayar' &&
+        incoming().adminVerifiedPayment == false &&
+        (!('driverUid' in incoming()) || incoming().driverUid == null) &&
+        (incoming().serviceId in ['bike', 'food', 'jastip'] || exists(/databases/$(database)/documents/services/$(incoming().serviceId))) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().serviceId == existing().serviceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isActiveDriver() &&
+            existing().status == 'menunggu_driver' &&
+            (!('driverUid' in existing()) || existing().driverUid == null) &&
+            incoming().status == 'diterima_driver' &&
+            incoming().driverUid == request.auth.uid &&
+            incoming().acceptedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['driverUid', 'driverName', 'driverVehicle', 'driverPlate', 'status', 'acceptedAt', 'updatedAt'])
+          ) ||
+          (
+            existing().driverUid == request.auth.uid &&
+            !(existing().status in ['selesai', 'dibatalkan']) &&
+            incoming().driverUid == existing().driverUid &&
+            (
+              (
+                incoming().status in ['menuju_lokasi', 'tiba_di_lokasi', 'sedang_dikerjakan'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitMinutes', 'waitFee', 'totalFare', 'driverShare', 'foodAlertStatus', 'foodAlertMessage', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == 'selesai' &&
+                incoming().completedAt == request.time &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitMinutes', 'waitFee', 'totalFare', 'driverShare', 'paymentStatus', 'completedAt', 'updatedAt'])
+              )
+            )
+          ) ||
+          (
+            existing().driverUid == request.auth.uid &&
+            existing().status == 'selesai' &&
+            existing().paymentStatus == 'belum_dibayar' &&
+            incoming().status == 'selesai' &&
+            incoming().paymentStatus == 'sudah_dibayar' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])
+          ) ||
+          (
+            existing().customerUid == request.auth.uid &&
+            !(existing().status in ['selesai', 'dibatalkan']) &&
+            (
+              (
+                existing().status in ['menunggu_driver', 'diterima_driver'] &&
+                incoming().status == 'dibatalkan' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+              ) ||
+              (
+                existing().foodAlertStatus == 'waiting_customer' &&
+                incoming().foodAlertStatus == 'resolved' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['foodAlertStatus', 'foodAlertChoice', 'warungName', 'notes', 'status', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(orderId) && isAdmin();
+
+      // Order Private Contact
+      match /private/{docId} {
+        allow get: if isValidId(orderId) && isValidId(docId) && (
+          isAdmin() ||
+          (isVerifiedUser() && (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.driverUid == request.auth.uid
+          ))
+        );
+        allow list: if isAdmin();
+        allow create: if isValidId(orderId) && isValidId(docId) &&
+          docId == 'contact' &&
+          isVerifiedUser() &&
+          isValidOrderPrivateContact(incoming()) &&
+          incoming().customerUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/orders/$(orderId)).data.customerUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(orderId) && isValidId(docId) &&
+          docId == 'contact' &&
+          isVerifiedUser() &&
+          isValidOrderPrivateContact(incoming()) &&
+          incoming().customerUid == existing().customerUid &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isActiveDriver() &&
+              getAfter(/databases/$(database)/documents/orders/$(orderId)).data.driverUid == request.auth.uid &&
+              incoming().driverUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['driverUid', 'driverWhatsapp', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(orderId) && isValidId(docId) && isAdmin();
+      }
+
+      // Order Items
+      match /order_items/{itemId} {
+        allow get, list: if isValidId(orderId) && (
+          isAdmin() ||
+          (isVerifiedUser() && (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.driverUid == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'menunggu_driver'
+          ))
+        );
+        allow create: if isValidId(orderId) && isValidId(itemId) &&
+          isVerifiedUser() &&
+          isValidOrderItem(incoming()) &&
+          incoming().orderId == orderId &&
+          getAfter(/databases/$(database)/documents/orders/$(orderId)).data.customerUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(orderId) && isValidId(itemId) &&
+          isVerifiedUser() &&
+          isValidOrderItem(incoming()) &&
+          incoming().orderId == existing().orderId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isAdmin() ||
+            (
+              get(/databases/$(database)/documents/orders/$(orderId)).data.driverUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'replacementNote'])
+            ) ||
+            (
+              get(/databases/$(database)/documents/orders/$(orderId)).data.customerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'quantity', 'unitNote', 'replacementNote'])
+            )
+          );
+        allow delete: if isValidId(orderId) && isValidId(itemId) && isAdmin();
+      }
+    }
+
+    // Transactions
+    match /transactions/{transactionId} {
+      allow get, list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.customerUid == request.auth.uid ||
+          resource.data.driverUid == request.auth.uid
+        )
+      );
+      allow create: if isValidId(transactionId) &&
+        isVerifiedUser() &&
+        isValidTransaction(incoming()) &&
+        incoming().verifiedByAdmin == false &&
+        (
+          isAdmin() ||
+          incoming().customerUid == request.auth.uid ||
+          incoming().driverUid == request.auth.uid
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(transactionId) &&
+        isVerifiedUser() &&
+        isValidTransaction(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().driverUid == request.auth.uid &&
+            incoming().verifiedByAdmin == existing().verifiedByAdmin &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    // Receipts
+    match /receipts/{receiptId} {
+      allow get, list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.customerUid == request.auth.uid ||
+          resource.data.driverUid == request.auth.uid
+        )
+      );
+      allow create: if isValidId(receiptId) &&
+        isVerifiedUser() &&
+        isValidReceipt(incoming()) &&
+        (isAdmin() || incoming().driverUid == request.auth.uid || incoming().customerUid == request.auth.uid) &&
+        incoming().issuedAt == request.time;
+      allow update: if isValidId(receiptId) &&
+        isVerifiedUser() &&
+        isValidReceipt(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().issuedAt == existing().issuedAt &&
+        (
+          isAdmin() ||
+          (
+            existing().driverUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus'])
+          )
+        );
+      allow delete: if isValidId(receiptId) && isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get, list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.recipientUid == request.auth.uid ||
+          resource.data.recipientUid == 'all_online_drivers'
+        )
+      );
+      allow create: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().recipientUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // Admin Settings
+    match /admin_settings/{settingId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(settingId) &&
+        isAdmin() &&
+        isValidAdminSetting(incoming()) &&
+        incoming().key == settingId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}
